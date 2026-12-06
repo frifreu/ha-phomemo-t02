@@ -17,7 +17,14 @@ from homeassistant.components import bluetooth
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import HomeAssistantError
 
-from .const import CHUNK_DELAY, CHUNK_SIZE, NOTIFY_UUID, PRINT_SPEED_MM_S, WRITE_UUID
+from .const import (
+    CHUNK_DELAY,
+    CHUNK_SIZE,
+    EVENT_PRINT_FAILED,
+    NOTIFY_UUID,
+    PRINT_SPEED_MM_S,
+    WRITE_UUID,
+)
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -98,6 +105,19 @@ class T02Printer:
         self.last_print: dict = {}
 
     async def send(self, job: bytes, image_height_px: int) -> None:
+        """Druckt; bei Fehler zusätzlich Ereignis phomemo_t02_print_failed auslösen."""
+        try:
+            await self._send(job, image_height_px)
+        except HomeAssistantError as err:
+            if not isinstance(err, PrintAborted) or not self.last_print:
+                self.last_print = {"ergebnis": f"fehlgeschlagen: {err}"}
+            self.hass.bus.async_fire(
+                EVENT_PRINT_FAILED,
+                {"printer": self.name, "address": self.address, "message": str(err)},
+            )
+            raise
+
+    async def _send(self, job: bytes, image_height_px: int) -> None:
         async with self._lock:
             listen = True
             for attempt in (1, 2, 3):

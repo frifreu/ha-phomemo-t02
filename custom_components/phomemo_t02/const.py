@@ -18,6 +18,7 @@ DEFAULT_DENSITY = 4          # 1f 11 02 xx – höher = dunkler
 DEFAULT_STROKE = 1           # Schrift 1 px kräftiger
 
 CONF_ADDRESS = "address"
+EVENT_PRINT_FAILED = f"{DOMAIN}_print_failed"
 CONF_TYPE = "type"
 TYPE_BIRTHDAYS = "icloud_birthdays"
 

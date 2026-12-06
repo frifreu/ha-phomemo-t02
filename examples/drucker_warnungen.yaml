@@ -1,5 +1,5 @@
 # ──────────────────────────────────────────────────────────────
-#  Warnungen: Akku schwach oder Papier leer
+#  Warnungen: Akku schwach, Papier leer, Druck fehlgeschlagen
 #  Ablage:  /config/packages/drucker_warnungen.yaml
 #
 #  Anpassen:
@@ -33,6 +33,19 @@ automation:
         data:
           title: "Drucker: Papier leer"
           message: "Im T02 ist keine Papierrolle mehr."
+
+  # Jeder fehlgeschlagene Druck (Morgendruck, iPhone, Text …)
+  - id: t02_druck_fehlgeschlagen
+    alias: T02 – Druck fehlgeschlagen
+    mode: queued
+    triggers:
+      - trigger: event
+        event_type: phomemo_t02_print_failed
+    actions:
+      - action: notify.mobile_app_mein_handy
+        data:
+          title: "Drucker: Druck fehlgeschlagen"
+          message: "{{ trigger.event.data.message }}"
 
   # Status kurz vor dem Morgendruck auffrischen (optional)
   - id: t02_status_vor_morgendruck

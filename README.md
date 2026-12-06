@@ -203,8 +203,12 @@ Protokoll geschrieben.
 
 ### Warnungen (optional)
 
-`examples/drucker_warnungen.yaml` schickt eine Handy-Benachrichtigung bei Akku unter 20 % oder
-leerem Papier und frischt den Status um 06:15 auf. Darin `notify.mobile_app_mein_handy` durch den
+`examples/drucker_warnungen.yaml` schickt eine Handy-Benachrichtigung bei Akku unter 20 %, bei
+leerem Papier und bei jedem fehlgeschlagenen Druck, und frischt den Status um 06:15 auf.
+
+Schlägt ein Druck fehl, löst die Integration das Ereignis **`phomemo_t02_print_failed`** aus, mit den
+Feldern `printer`, `address` und `message` (die Fehlermeldung, z. B. „Papier fehlt – nichts gedruckt“).
+Darauf kann jede Automation reagieren. Darin `notify.mobile_app_mein_handy` durch den
 eigenen Benachrichtigungsdienst ersetzen.
 
 ---
