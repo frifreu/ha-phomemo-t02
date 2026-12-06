@@ -42,6 +42,6 @@ class BatterySensor(CoordinatorEntity[StatusCoordinator], SensorEntity):
         return {
             "erreichbar": data.get("reachable"),
             "zuletzt_gelesen": data.get("updated"),
-            "deckel_rohwert": f"{data['cover_raw']:02x}" if "cover_raw" in data else None,
+            "letzter_druck": self.coordinator.printer.last_print.get("ergebnis"),
             "abschaltzeit_rohwert": data.get("auto_off_raw"),
         }

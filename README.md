@@ -16,7 +16,7 @@ ohne App und ohne Cloud.
 - **Text drucken:** mit Überschrift (`# …`), Fettdruck (`**…**`) und Linien (`---`)
 - **Bild drucken:** PNG/JPG, automatisch auf Druckbreite gerastert
 - **Geburtstage aus iCloud-Kontakten** als eigener Kalender, auch mit Vorschau auf die nächsten Tage
-- **Sensoren:** Akku in %, „Papier fehlt“, Firmware und Seriennummer in den Geräteinfos
+- **Sensoren:** Akku in %, „Papier fehlt“, „Deckel offen“, „Druckkopf überhitzt“, Firmware und Seriennummer in den Geräteinfos
 - **Einrichtung per Klick:** Der Drucker wird automatisch per Bluetooth gefunden
 
 ---
@@ -117,8 +117,16 @@ Nach der Einrichtung gibt es das Gerät **T02** mit diesen Entitäten:
 
 | Entität | Bedeutung |
 |---|---|
-| `sensor.t02_akku` | Akkustand in %; Attribute `erreichbar` und `zuletzt_gelesen` |
+| `sensor.t02_akku` | Akkustand in %; Attribute `erreichbar`, `zuletzt_gelesen`, `letzter_druck`, `abschaltzeit_rohwert` |
 | `binary_sensor.t02_papier_fehlt` | „Problem“, wenn keine Rolle eingelegt ist |
+| `binary_sensor.t02_deckel_offen` | „Offen“, wenn der Papierdeckel offen ist |
+| `binary_sensor.t02_druckkopf_uberhitzt` | „Heiß“, wenn der Drucker Überhitzung meldet |
+
+**Druckbestätigung:** Vor jedem Druck prüft die Integration Papier und Deckel. Fehlt Papier oder ist der
+Deckel offen, wird gar nicht erst gedruckt und die Aktion meldet einen Fehler. Meldet der Drucker während
+des Drucks ein Problem (Papier aus, Deckel offen, überhitzt), bricht sie ab. Am Ende wartet sie auf die
+Abschlussmeldung des Druckers. Das Ergebnis steht im Attribut `letzter_druck`: `bestätigt`,
+`gesendet, nicht bestätigt` oder `abgebrochen: …`.
 
 Der Status wird beim Start, **alle 6 Stunden** und **nach jedem Druck** gelesen, sofort mit
 `phomemo_t02.update_status`. Ist der Drucker aus, bleiben die letzten Werte stehen.
@@ -305,6 +313,7 @@ Den Token wie ein Passwort behandeln.
 | „Error 128“ / Proxy hängt | ESPHome-Proxy neu starten, Drucker aus- und einschalten |
 | Morgens „nicht in Reichweite oder ausgeschaltet“, obwohl die LED leuchtet | Drucker hat sich selbst abgeschaltet: Abschaltzeit in der Phomemo-App auf „Nie“ stellen (siehe Abschnitt 4) |
 | Geburtstage: „Anmeldung abgelehnt“ | App-spezifisches Passwort verwenden, nicht das Apple-Passwort; ggf. neu erstellen |
+| `letzter_druck`: „gesendet, nicht bestätigt“ | Drucker hat den Abschluss nicht gemeldet; Ausdruck prüfen. Tritt das immer auf, sendet die Firmware keine Abschlussmeldung (harmlos) |
 | Akku/Papier zeigen „unbekannt“ | Seit dem Neustart noch keine erfolgreiche Abfrage: `update_status` ausführen |
 | Ausdruck blass | Papier richtig herum? (beschichtete Seite zum Druckkopf); `stroke: 1` oder `2` |
 | Ausdruck bricht mittendrin ab | Signal zu schwach; sonst in `const.py` `CHUNK_DELAY` erhöhen (z. B. `0.08`) |
@@ -328,12 +337,14 @@ Protokolle anzeigen*, wenn du nach `phomemo` suchst.
 
 - Bluetooth LE, Dienst `ff00`; Daten an `ff02`, Statusmeldungen über `ff03`
 - Raster 384 Punkte breit (48 mm bei 203 dpi), ESC/POS `GS v 0` mit Phomemo-Erweiterungen
-- Statusabfragen `1f 11 xx` → Antwort `1a <typ> <wert>` (04 Akku, 06 Papier, 07 Firmware, 08 Seriennummer)
+- Statusabfragen `1f 11 xx` → Antwort `1a <typ> <wert>`: 04 Akku, 06 Papier (89/88), 05 Deckel (98/99),
+  03 Temperatur (a8/a9), 07 Firmware, 08 Seriennummer, 09 Abschaltzeit; `1a 0f 0c` = Druck abgeschlossen
 - Getestet mit einem T02-Nachbau (Firmware 3.2.10) über einen ESP32-Bluetooth-Proxy
 
 ## Danksagung und Lizenzen
 
 - Protokoll-Grundlagen: [vivier/phomemo-tools](https://github.com/vivier/phomemo-tools)
+- Statusmeldungen (Deckel, Temperatur, Druckabschluss): [kchromik/phomemo-t02-flutter](https://github.com/kchromik/phomemo-t02-flutter), MIT-Lizenz
 - Mitgelieferte Schrift: DejaVu Sans, freie Lizenz (siehe `custom_components/phomemo_t02/fonts/LICENSE-DejaVu.txt`)
 - Lizenz: MIT (siehe `LICENSE`)
 - Kein offizielles Produkt von Phomemo. Nutzung auf eigene Verantwortung.

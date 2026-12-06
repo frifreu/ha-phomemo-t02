@@ -95,16 +95,18 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def _print_image(prn: T02Printer, img, density: int) -> None:
         job = await hass.async_add_executor_job(render.build_job, img, 4, density)
-        await prn.send(job, img.height)
-        if prn.coordinator is not None:  # nach dem Druck Status auffrischen
-            # Nicht sofort: direkt nach dem Druck lehnt der T02 Statusabfragen oft ab
-            coordinator = prn.coordinator
+        try:
+            await prn.send(job, img.height)
+        finally:
+            if prn.coordinator is not None:  # nach dem Druck (auch abgebrochen) Status auffrischen
+                # Nicht sofort: direkt nach dem Druck lehnt der T02 Statusabfragen oft ab
+                coordinator = prn.coordinator
 
-            @callback
-            def _refresh_later(_now) -> None:
-                hass.async_create_task(coordinator.async_request_refresh())
+                @callback
+                def _refresh_later(_now) -> None:
+                    hass.async_create_task(coordinator.async_request_refresh())
 
-            async_call_later(hass, 15, _refresh_later)
+                async_call_later(hass, 15, _refresh_later)
 
     async def print_text(call: ServiceCall) -> None:
         img = await hass.async_add_executor_job(render.render_text, call.data["text"], call.data["font_size"], call.data["stroke"])

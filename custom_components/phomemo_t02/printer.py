@@ -66,6 +66,18 @@ class _PreferProxyClient(BleakClientWithServiceCache):
         return super()._async_get_best_available_backend_and_device(manager)
 
 
+PRINT_PROBLEMS = (  # (Meldungstyp, Wert, Text)
+    (0x06, 0x88, "Papier fehlt"),
+    (0x05, 0x99, "Deckel offen"),
+    (0x03, 0xA9, "Druckkopf überhitzt"),
+    (0x0B, 0xB8, "Druckauftrag vom Drucker abgebrochen"),
+)
+
+
+class PrintAborted(HomeAssistantError):
+    """Drucker meldet ein Problem; nicht automatisch wiederholen."""
+
+
 class T02Printer:
     """Ein T02-Drucker; Druckaufträge werden nacheinander abgearbeitet."""
 
@@ -75,6 +87,7 @@ class T02Printer:
         self.name = name
         self._lock = asyncio.Lock()
         self.coordinator = None  # StatusCoordinator, gesetzt in async_setup_entry
+        self.last_print: dict = {}
 
     async def send(self, job: bytes, image_height_px: int) -> None:
         async with self._lock:
@@ -103,16 +116,46 @@ class T02Printer:
                 _LOGGER.debug("Dienstliste fehlt, Cache wird geleert")
                 await client.clear_cache()
                 raise
+            events: dict[int, int] = {}
+            changed = asyncio.Event()
+
+            def on_notify(_sender, data: bytearray) -> None:
+                _LOGGER.debug("%s meldet: %s", self.name, data.hex(" "))
+                if len(data) >= 3 and data[0] == 0x1A:
+                    events[data[1]] = data[2]
+                    changed.set()
+
+            listening = await self._subscribe(client, on_notify)
             char = self._find_write_char(client)
+
+            def problem() -> str | None:
+                for key, bad, text in PRINT_PROBLEMS:
+                    if events.get(key) == bad:
+                        return text
+                return None
+
+            if listening:  # Vorabprüfung: Papier und Deckel
+                await asyncio.sleep(0.5)
+                for code in (0x11, 0x12):
+                    await client.write_gatt_char(char, bytes([0x1F, 0x11, code]), response=False)
+                    await asyncio.sleep(0.3)
+                if text := problem():
+                    self.last_print = {"ergebnis": f"abgebrochen: {text}"}
+                    raise PrintAborted(f"{self.name}: {text} – nichts gedruckt")
+                events.pop(0x0F, None)
+
             # Ohne Bestätigung schreiben (wie die Phomemo-App); mit Bestätigung meldet
             # der T02 "GATT Unlikely Error". Pausen zwischen den Paketen gegen Überlauf.
             with_response = "write-without-response" not in char.properties
             size = max(20, min(CHUNK_SIZE, (getattr(client, "mtu_size", 23) or 23) - 3))
             _LOGGER.debug(
-                "Sende %d Bytes an %s (%s), Paket %d, mit Bestätigung=%s",
-                len(job), char.uuid, ",".join(char.properties), size, with_response,
+                "Sende %d Bytes an %s (%s), Paket %d, Statusmeldungen=%s",
+                len(job), char.uuid, ",".join(char.properties), size, listening,
             )
             for pos in range(0, len(job), size):
+                if listening and (text := problem()):
+                    self.last_print = {"ergebnis": f"abgebrochen: {text}"}
+                    raise PrintAborted(f"{self.name}: {text} – Druck abgebrochen")
                 chunk = job[pos:pos + size]
                 for retry in range(5):
                     try:
@@ -124,8 +167,32 @@ class T02Printer:
                         await asyncio.sleep(0.1 * (retry + 1))  # Puffer voll -> kurz warten
                 if not with_response:
                     await asyncio.sleep(CHUNK_DELAY)
-            # Verbindung halten, bis der Drucker fertig ist (8 px = 1 mm)
-            await asyncio.sleep(min(90, image_height_px / 8 / PRINT_SPEED_MM_S + 2))
+
+            # Auf das Ende warten: Abschlussmeldung 1a 0f 0c oder geschätzte Druckdauer
+            estimate = min(90, image_height_px / 8 / PRINT_SPEED_MM_S + 2)
+            if not listening:
+                await asyncio.sleep(estimate)
+                self.last_print = {"ergebnis": "gesendet (ohne Rückmeldung)"}
+                return
+            loop = asyncio.get_running_loop()
+            deadline = loop.time() + estimate + 10
+            while loop.time() < deadline:
+                if text := problem():
+                    self.last_print = {"ergebnis": f"Fehler: {text}"}
+                    raise PrintAborted(f"{self.name}: {text} – Ausdruck vermutlich unvollständig")
+                if events.get(0x0F) == 0x0C:
+                    _LOGGER.debug("%s: Druck bestätigt", self.name)
+                    self.last_print = {"ergebnis": "bestätigt"}
+                    return
+                if not client.is_connected:
+                    break
+                changed.clear()
+                try:
+                    await asyncio.wait_for(changed.wait(), timeout=1)
+                except (TimeoutError, asyncio.TimeoutError):
+                    pass
+            _LOGGER.warning("%s: Druck gesendet, aber nicht vom Drucker bestätigt", self.name)
+            self.last_print = {"ergebnis": "gesendet, nicht bestätigt"}
         finally:
             await client.disconnect()
 
@@ -133,8 +200,9 @@ class T02Printer:
         """Liest Akku, Papier, Deckel, Firmware und Seriennummer in einer Verbindung.
 
         Antworten kommen auf ff03 als ``1a <typ> <daten>``:
-        04 Akku in %, 06 Papier (89 = da, 88 = leer), 05 Deckel, 07 Firmware, 08 Seriennummer,
-        09 Abschaltzeit.
+        04 Akku in %, 06 Papier (89 = da, 88 = leer), 05 Deckel (98 = zu, 99 = offen),
+        03 Temperatur (a8 = normal, a9 = zu heiß), 07 Firmware, 08 Seriennummer, 09 Abschaltzeit.
+        Bedeutungen nach kchromik/phomemo-t02-flutter (docs/PROTOCOL.md, MIT).
         Gibt None zurück, wenn der Drucker nicht antwortet oder Statusmeldungen ablehnt.
         Wirft HomeAssistantError, wenn er nicht erreichbar ist.
         """
@@ -176,8 +244,9 @@ class T02Printer:
             try:
                 await asyncio.sleep(1)  # Begrüßungsmeldungen des Druckers abwarten
                 char = self._find_write_char(client)
-                for code in (0x08, 0x11, 0x12, 0x07, 0x09, 0x0E):
-                    expect = {0x08: 0x04, 0x11: 0x06, 0x12: 0x05, 0x07: 0x07, 0x09: 0x08, 0x0E: 0x09}[code]
+                for code in (0x08, 0x11, 0x12, 0x13, 0x07, 0x09, 0x0E):
+                    expect = {0x08: 0x04, 0x11: 0x06, 0x12: 0x05, 0x13: 0x03,
+                              0x07: 0x07, 0x09: 0x08, 0x0E: 0x09}[code]
                     for _attempt in range(2):
                         if expect in replies or not client.is_connected:
                             break
@@ -199,6 +268,10 @@ class T02Printer:
             status["paper"] = {0x89: True, 0x88: False}.get(b[0])
         if b := replies.get(0x05):
             status["cover_raw"] = b[0]
+            status["cover_open"] = {0x99: True, 0x98: False}.get(b[0])
+        if b := replies.get(0x03):
+            status["temp_raw"] = b[0]
+            status["overheated"] = {0xA9: True, 0xA8: False}.get(b[0])
         if (b := replies.get(0x07)) and len(b) >= 3:
             status["firmware"] = f"{b[0]}.{b[1]}.{b[2]}"
         if b := replies.get(0x09):
@@ -210,6 +283,22 @@ class T02Printer:
             return None
         _LOGGER.debug("%s Status: %s", self.name, status)
         return status
+
+    async def _subscribe(self, client, callback) -> bool:
+        """Statusmeldungen abonnieren, bei Bedarf mit Kopplung. False = nicht möglich."""
+        try:
+            await client.start_notify(NOTIFY_UUID, callback)
+            return True
+        except BleakError as err:
+            if "authentication" in str(err).lower() or "encryption" in str(err).lower():
+                if await self._try_pair(client):
+                    try:
+                        await client.start_notify(NOTIFY_UUID, callback)
+                        return True
+                    except BleakError:
+                        pass
+            _LOGGER.debug("%s: Statusmeldungen beim Druck nicht verfügbar (%s)", self.name, err)
+            return False
 
     async def _try_pair(self, client) -> bool:
         """Koppelt mit dem Drucker (über ESPHome-Proxy oder lokalen Adapter)."""
