@@ -142,7 +142,8 @@ class T02Printer:
             changed = asyncio.Event()
 
             def on_notify(_sender, data: bytearray) -> None:
-                _LOGGER.debug("%s meldet: %s", self.name, data.hex(" "))
+                if data[:1] != b"\x01":  # 01 xx = Paketfreigabe, kommt nach jedem Paket
+                    _LOGGER.debug("%s meldet: %s", self.name, data.hex(" "))
                 if len(data) >= 3 and data[0] == 0x1A:
                     events[data[1]] = data[2]
                     changed.set()
@@ -240,7 +241,8 @@ class T02Printer:
             got = asyncio.Event()
 
             def on_notify(_sender, data: bytearray) -> None:
-                _LOGGER.debug("%s meldet: %s", self.name, data.hex(" "))
+                if data[:1] != b"\x01":  # 01 xx = Paketfreigabe, kommt nach jedem Paket
+                    _LOGGER.debug("%s meldet: %s", self.name, data.hex(" "))
                 if len(data) >= 3 and data[0] == 0x1A:
                     replies[data[1]] = bytes(data[2:])
                     got.set()
