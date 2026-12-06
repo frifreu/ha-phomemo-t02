@@ -88,20 +88,33 @@ class T02Printer:
         self._lock = asyncio.Lock()
         self.coordinator = None  # StatusCoordinator, gesetzt in async_setup_entry
         self.last_print: dict = {}
+        self._listen_ok: bool | None = None  # None = noch unbekannt, False = beim Druck aus
 
     async def send(self, job: bytes, image_height_px: int) -> None:
         async with self._lock:
+            listen = self._listen_ok is not False
             for attempt in (1, 2, 3):
                 try:
-                    await self._send_once(job, image_height_px)
+                    await self._send_once(job, image_height_px, listen)
+                    if listen:
+                        self._listen_ok = True
                     return
                 except (BleakError, TimeoutError, asyncio.TimeoutError) as err:
                     if attempt == 3:
                         raise HomeAssistantError(f"Druck an {self.name} fehlgeschlagen: {err}") from err
-                    _LOGGER.warning("Druckversuch fehlgeschlagen (%s), neuer Versuch", err)
+                    if listen:
+                        # Mit Statusmeldungen gescheitert -> wie bis 1.1.0 ohne drucken und
+                        # es bis zum nächsten Neustart dabei belassen
+                        _LOGGER.warning(
+                            "%s: Druck mit Statusmeldungen fehlgeschlagen (%s), "
+                            "neuer Versuch ohne Statusmeldungen", self.name, err,
+                        )
+                        listen = self._listen_ok = False
+                    else:
+                        _LOGGER.warning("Druckversuch fehlgeschlagen (%s), neuer Versuch", err)
                     await asyncio.sleep(3)
 
-    async def _send_once(self, job: bytes, image_height_px: int) -> None:
+    async def _send_once(self, job: bytes, image_height_px: int, listen: bool = True) -> None:
         device = bluetooth.async_ble_device_from_address(self.hass, self.address, connectable=True)
         if device is None:
             raise HomeAssistantError(
@@ -125,7 +138,9 @@ class T02Printer:
                     events[data[1]] = data[2]
                     changed.set()
 
-            listening = await self._subscribe(client, on_notify)
+            listening = listen and await self._subscribe(client, on_notify)
+            if listening and not client.is_connected:
+                raise BleakError("Drucker hat beim Abonnieren der Statusmeldungen getrennt")
             char = self._find_write_char(client)
 
             def problem() -> str | None:
