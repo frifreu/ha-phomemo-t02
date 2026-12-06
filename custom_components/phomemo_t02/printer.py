@@ -55,16 +55,24 @@ class _PreferProxyClient(BleakClientWithServiceCache):
                 if not _is_local(d.scanner)
             ]
             devices.sort(key=lambda d: d.advertisement.rssi or -127, reverse=True)
+            LAST_FALLBACK.pop(self._t02_address.upper(), None)
             for dev in devices:
                 backend = self._async_get_backend_for_ble_device(manager, dev.scanner, dev.ble_device)
                 if backend is not None:
                     _LOGGER.debug("Verbinde über %s (RSSI %s)", dev.scanner.name, dev.advertisement.rssi)
                     return backend
-            _LOGGER.debug("Kein Proxy mit freiem Platz – nutze Standardwahl")
+            if devices:
+                reason = "alle Verbindungsplätze des Proxys belegt"
+            else:
+                reason = "kein Proxy empfängt den Drucker (offline oder außer Reichweite)"
+            _LOGGER.warning("T02: %s – weiche auf lokalen Bluetooth-Adapter aus", reason)
+            LAST_FALLBACK[self._t02_address.upper()] = reason
         except Exception as err:  # noqa: BLE001 – interne API, nie den Druck daran scheitern lassen
             _LOGGER.debug("Proxy-Wahl nicht möglich (%s) – nutze Standardwahl", err)
         return super()._async_get_best_available_backend_and_device(manager)
 
+
+LAST_FALLBACK: dict[str, str] = {}  # Adresse -> Grund, warum kein Proxy genutzt wurde
 
 PRINT_PROBLEMS = (  # (Meldungstyp, Wert, Text)
     (0x06, 0x88, "Papier fehlt"),
@@ -101,7 +109,12 @@ class T02Printer:
                     return
                 except (BleakError, TimeoutError, asyncio.TimeoutError) as err:
                     if attempt == 3:
-                        raise HomeAssistantError(f"Druck an {self.name} fehlgeschlagen: {err}") from err
+                        hint = ""
+                        if reason := LAST_FALLBACK.get(self.address.upper()):
+                            hint = f" – Hinweis: {reason}; bitte Bluetooth-Proxy prüfen bzw. neu starten"
+                        raise HomeAssistantError(
+                            f"Druck an {self.name} fehlgeschlagen: {err}{hint}"
+                        ) from err
                     if listen:
                         # Mit Statusmeldungen gescheitert -> wie bis 1.1.0 ohne drucken und
                         # es bis zum nächsten Neustart dabei belassen
