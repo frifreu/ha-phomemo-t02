@@ -96,16 +96,13 @@ class T02Printer:
         self._lock = asyncio.Lock()
         self.coordinator = None  # StatusCoordinator, gesetzt in async_setup_entry
         self.last_print: dict = {}
-        self._listen_ok: bool | None = None  # None = noch unbekannt, False = beim Druck aus
 
     async def send(self, job: bytes, image_height_px: int) -> None:
         async with self._lock:
-            listen = self._listen_ok is not False
+            listen = True
             for attempt in (1, 2, 3):
                 try:
                     await self._send_once(job, image_height_px, listen)
-                    if listen:
-                        self._listen_ok = True
                     return
                 except (BleakError, TimeoutError, asyncio.TimeoutError) as err:
                     if attempt == 3:
@@ -116,13 +113,12 @@ class T02Printer:
                             f"Druck an {self.name} fehlgeschlagen: {err}{hint}"
                         ) from err
                     if listen:
-                        # Mit Statusmeldungen gescheitert -> wie bis 1.1.0 ohne drucken und
-                        # es bis zum nächsten Neustart dabei belassen
+                        # Mit Statusmeldungen gescheitert -> diesen Auftrag wie bis 1.1.0 ohne
                         _LOGGER.warning(
                             "%s: Druck mit Statusmeldungen fehlgeschlagen (%s), "
                             "neuer Versuch ohne Statusmeldungen", self.name, err,
                         )
-                        listen = self._listen_ok = False
+                        listen = False
                     else:
                         _LOGGER.warning("Druckversuch fehlgeschlagen (%s), neuer Versuch", err)
                     await asyncio.sleep(3)
@@ -200,6 +196,8 @@ class T02Printer:
             estimate = min(90, image_height_px / 8 / PRINT_SPEED_MM_S + 2)
             if not listening:
                 await asyncio.sleep(estimate)
+                if not client.is_connected:
+                    self._connection_lost()
                 self.last_print = {"ergebnis": "gesendet (ohne Rückmeldung)"}
                 return
             loop = asyncio.get_running_loop()
@@ -213,7 +211,7 @@ class T02Printer:
                     self.last_print = {"ergebnis": "bestätigt"}
                     return
                 if not client.is_connected:
-                    break
+                    self._connection_lost()
                 changed.clear()
                 try:
                     await asyncio.wait_for(changed.wait(), timeout=1)
@@ -311,6 +309,16 @@ class T02Printer:
             return None
         _LOGGER.debug("%s Status: %s", self.name, status)
         return status
+
+    def _connection_lost(self) -> None:
+        """Verbindung riss während des Drucks ab – nicht wiederholen (Teilausdruck möglich)."""
+        info = bluetooth.async_last_service_info(self.hass, self.address, connectable=True)
+        rssi = f" (Signal RSSI {info.rssi})" if info else ""
+        self.last_print = {"ergebnis": "abgebrochen: Verbindung verloren"}
+        raise PrintAborted(
+            f"{self.name}: Verbindung während des Drucks verloren{rssi} – Ausdruck fehlt oder ist "
+            "unvollständig. Drucker näher an den Bluetooth-Proxy stellen."
+        )
 
     async def _subscribe(self, client, callback) -> bool:
         """Statusmeldungen abonnieren, bei Bedarf mit Kopplung. False = nicht möglich."""
