@@ -16,6 +16,7 @@ ohne App und ohne Cloud.
 - **Text drucken:** mit Überschrift (`# …`), Fettdruck (`**…**`) und Linien (`---`)
 - **Bild drucken:** PNG/JPG, automatisch auf Druckbreite gerastert
 - **Geburtstage aus iCloud-Kontakten** als eigener Kalender, auch mit Vorschau auf die nächsten Tage
+- **Kalender als Bild** für E-Paper-Displays (z. B. Elecrow CrowPanel 5,79")
 - **Sensoren:** Akku in %, „Papier fehlt“, „Deckel offen“, „Druckkopf überhitzt“, Firmware und Seriennummer in den Geräteinfos
 - **Einrichtung per Klick:** Der Drucker wird automatisch per Bluetooth gefunden
 
@@ -200,6 +201,22 @@ Auf dem Zettel steht dann z. B. **★ Anna Muster (40)**, in der Vorschau mit Da
 Jahr erscheinen ohne Alter, der 29. Februar wird in Nicht-Schaltjahren am 28. angezeigt. Die Kontakte
 werden alle 12 Stunden neu eingelesen. Namen und Daten bleiben in Home Assistant und werden nicht ins
 Protokoll geschrieben.
+
+### Kalender auf einem E-Paper-Display (optional)
+
+Die Aktion `phomemo_t02.render_image` zeichnet die Termine als Schwarz-Weiß-Bild und speichert es als
+PNG, standardmäßig hochkant in 272 × 792 Pixeln für das **Elecrow CrowPanel 5,79"** (Kopf mit Wochentag,
+schwarze Balken für „Heute“ und „Morgen“ bzw. „Demnächst“, Geburtstage fett, „+n weitere“, wenn es nicht
+passt). Andere Displays: `width`, `height`, `font_scale` und `rotate` anpassen.
+
+- **Home Assistant:** `examples/epaper_kalender.yaml` zeichnet das Bild alle 15 Minuten neu und sagt dem
+  Display Bescheid.
+- **Display:** `examples/crowpanel_579.yaml` ist eine ESPHome-Konfiguration für das CrowPanel mit dem
+  Community-Treiber [samperk1/esphome-crowpanel-579](https://github.com/samperk1/esphome-crowpanel-579)
+  (ESP-IDF). Sie lädt das Bild und zeigt es an.
+
+Dateien unter `/config/www/` sind über `/local/…` **ohne Anmeldung** abrufbar, auch von außen, wenn Home
+Assistant aus dem Internet erreichbar ist. Deshalb einen schwer zu erratenden Ordnernamen verwenden.
 
 ### Warnungen (optional)
 

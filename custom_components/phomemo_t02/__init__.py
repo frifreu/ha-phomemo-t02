@@ -7,6 +7,7 @@ import binascii
 from datetime import date, timedelta
 import io
 import logging
+import os
 
 import aiohttp
 
@@ -22,7 +23,7 @@ import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 from homeassistant.util import dt as dt_util
 
-from . import render
+from . import epaper, render
 from .const import (
     CONF_ADDRESS,
     CONF_TYPE,
@@ -53,6 +54,18 @@ TEXT_SCHEMA = vol.Schema({
     **STROKE,
     vol.Required("text"): cv.string,
     vol.Optional("font_size", default=22): vol.All(vol.Coerce(int), vol.Range(min=10, max=60)),
+})
+RENDER_SCHEMA = vol.Schema({
+    vol.Required(ATTR_ENTITY_ID): cv.entity_ids,
+    vol.Optional("path", default="/config/www/phomemo_t02/kalender.png"): cv.string,
+    vol.Optional("day_offset", default=0): vol.All(vol.Coerce(int), vol.Range(min=-7, max=30)),
+    vol.Optional("show_location", default=True): cv.boolean,
+    vol.Optional("preview_entity_id", default=[]): cv.entity_ids,
+    vol.Optional("preview_days", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=14)),
+    vol.Optional("width", default=272): vol.All(vol.Coerce(int), vol.Range(min=100, max=2000)),
+    vol.Optional("height", default=792): vol.All(vol.Coerce(int), vol.Range(min=100, max=2000)),
+    vol.Optional("font_scale", default=1.0): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=3)),
+    vol.Optional("rotate", default=0): vol.All(vol.Coerce(int), vol.In([0, 90, 180, 270])),
 })
 IMAGE_SCHEMA = vol.Schema({
     **BASE,
@@ -148,30 +161,58 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         prn = _printer(call)
         await prn.send(b"\x1b\x40\x1b\x64" + bytes([call.data["lines"]]), call.data["lines"] * 4)
 
+    async def fetch(ids: list[str], first: date, days: int) -> dict:
+        """Termine mehrerer Kalender: entity_id -> (Anzeigename, Ereignisliste)."""
+        if not ids:
+            return {}
+        begin = dt_util.start_of_local_day(first)
+        # 1 s vor Mitternacht enden: sonst zählt HA Termine, die um 0:00 beginnen, noch mit
+        stop = dt_util.start_of_local_day(first + timedelta(days=days)) - timedelta(seconds=1)
+        response = await hass.services.async_call(
+            "calendar", "get_events",
+            {ATTR_ENTITY_ID: ids, "start_date_time": begin, "end_date_time": stop},
+            blocking=True, return_response=True,
+        )
+        result = {}
+        for eid in ids:
+            state = hass.states.get(eid)
+            name = state.attributes.get("friendly_name", eid) if state else eid
+            result[eid] = (name, (response or {}).get(eid, {}).get("events", []))
+        return result
+
+    async def render_image(call: ServiceCall) -> None:
+        """Kalenderseite als PNG speichern (für E-Paper-Anzeigen)."""
+        path = call.data["path"]
+        if not hass.config.is_allowed_path(path):
+            raise ServiceValidationError(f"Pfad {path} ist nicht freigegeben (allowlist_external_dirs)")
+        now = dt_util.now()
+        day = now.date() + timedelta(days=call.data["day_offset"])
+        preview_days: int = call.data["preview_days"]
+        calendars = await fetch(call.data[ATTR_ENTITY_ID], day, 1)
+        preview = await fetch(call.data.get("preview_entity_id", []), day + timedelta(days=1), preview_days)
+
+        def _render_and_save() -> None:
+            img = epaper.render_epaper(
+                day, calendars, preview, tz=dt_util.get_default_time_zone(),
+                preview_days=preview_days, show_location=call.data["show_location"],
+                updated=now, width=call.data["width"], height=call.data["height"],
+                scale=call.data["font_scale"],
+            )
+            if call.data["rotate"]:
+                img = img.rotate(-call.data["rotate"], expand=True)
+            os.makedirs(os.path.dirname(path), exist_ok=True)
+            tmp = f"{path}.tmp"
+            img.save(tmp, format="PNG")
+            os.replace(tmp, path)  # nie ein halb geschriebenes Bild ausliefern
+
+        await hass.async_add_executor_job(_render_and_save)
+
     async def print_calendar(call: ServiceCall) -> None:
         prn = _printer(call)
         day = dt_util.now().date() + timedelta(days=call.data["day_offset"])
         entity_ids: list[str] = call.data[ATTR_ENTITY_ID]
         preview_ids: list[str] = call.data.get("preview_entity_id", [])
         preview_days: int = call.data["preview_days"]
-
-        async def fetch(ids: list[str], first: date, days: int) -> dict:
-            if not ids:
-                return {}
-            begin = dt_util.start_of_local_day(first)
-            # 1 s vor Mitternacht enden: sonst zählt HA Termine, die um 0:00 beginnen, noch mit
-            stop = dt_util.start_of_local_day(first + timedelta(days=days)) - timedelta(seconds=1)
-            response = await hass.services.async_call(
-                "calendar", "get_events",
-                {ATTR_ENTITY_ID: ids, "start_date_time": begin, "end_date_time": stop},
-                blocking=True, return_response=True,
-            )
-            result = {}
-            for eid in ids:
-                state = hass.states.get(eid)
-                name = state.attributes.get("friendly_name", eid) if state else eid
-                result[eid] = (name, (response or {}).get(eid, {}).get("events", []))
-            return result
 
         calendars = await fetch(entity_ids, day, 1)
         preview = await fetch(preview_ids, day + timedelta(days=1), preview_days)
@@ -208,6 +249,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
     hass.services.async_register(DOMAIN, SERVICE_PRINT_IMAGE, print_image, IMAGE_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_FEED, feed, FEED_SCHEMA)
     hass.services.async_register(DOMAIN, SERVICE_PRINT_CALENDAR, print_calendar, CALENDAR_SCHEMA)
+    hass.services.async_register(DOMAIN, "render_image", render_image, RENDER_SCHEMA)
     return True
 
 

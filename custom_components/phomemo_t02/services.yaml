@@ -193,3 +193,81 @@ update_status:
       name: Drucker
       selector:
         text: {}
+render_image:
+  name: Kalender als Bild speichern
+  description: Zeichnet die Termine als Schwarz-Weiß-Bild (z. B. für ein E-Paper-Display)
+    und speichert es als PNG.
+  fields:
+    entity_id:
+      name: Kalender
+      required: true
+      selector: &id003
+        entity:
+          domain: calendar
+          multiple: true
+    preview_entity_id:
+      name: Vorschau-Kalender
+      description: Diese Kalender zusätzlich für die nächsten Tage anzeigen
+      selector: *id003
+    preview_days:
+      name: Vorschau-Tage
+      default: 1
+      selector:
+        number:
+          min: 1
+          max: 14
+          mode: box
+    path:
+      name: Datei
+      description: Unter /config/www/ liegt sie im Browser unter /local/ …
+      default: /config/www/phomemo_t02/kalender.png
+      selector:
+        text: {}
+    width:
+      name: Breite (Pixel)
+      default: 272
+      selector:
+        number:
+          min: 100
+          max: 2000
+          mode: box
+    height:
+      name: Höhe (Pixel)
+      default: 792
+      selector:
+        number:
+          min: 100
+          max: 2000
+          mode: box
+    font_scale:
+      name: Schriftgröße (Faktor)
+      default: 1.0
+      selector:
+        number:
+          min: 0.5
+          max: 3
+          step: 0.1
+    rotate:
+      name: Drehen (Grad)
+      default: 0
+      selector:
+        select:
+          options:
+          - '0'
+          - '90'
+          - '180'
+          - '270'
+    show_location:
+      name: Ort anzeigen
+      default: true
+      selector:
+        boolean: {}
+    day_offset:
+      name: Tag
+      description: 0 = heute, 1 = morgen
+      default: 0
+      selector:
+        number:
+          min: -7
+          max: 30
+          mode: box
