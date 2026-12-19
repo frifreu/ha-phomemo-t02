@@ -211,9 +211,13 @@ passt). Andere Displays: `width`, `height`, `font_scale` und `rotate` anpassen.
 
 - **Home Assistant:** `examples/epaper_kalender.yaml` zeichnet das Bild alle 15 Minuten neu und sagt dem
   Display Bescheid.
-- **Display:** `examples/crowpanel_579.yaml` ist eine ESPHome-Konfiguration für das CrowPanel mit dem
-  Community-Treiber [samperk1/esphome-crowpanel-579](https://github.com/samperk1/esphome-crowpanel-579)
-  (ESP-IDF). Sie lädt das Bild und zeigt es an.
+- **Display:** zwei ESPHome-Konfigurationen für das CrowPanel, je nach Treiber. Beide laden das Bild,
+  zeigen es an und laden es auf Druck des Drehgebers sofort neu:
+  - `examples/crowpanel_579_espboards.yaml` mit dem Treiber von
+    [ESPboards](https://github.com/ESPboards/esphome-lvgl-crowpanel-epaper-5.79-4.2) (empfohlen,
+    u. a. im Projekt [pixelEDI/elecrow_epaper_5_79](https://github.com/pixelEDI/elecrow_epaper_5_79) im Einsatz)
+  - `examples/crowpanel_579.yaml` mit dem Community-Treiber
+    [samperk1/esphome-crowpanel-579](https://github.com/samperk1/esphome-crowpanel-579)
 
 Dateien unter `/config/www/` sind über `/local/…` **ohne Anmeldung** abrufbar, auch von außen, wenn Home
 Assistant aus dem Internet erreichbar ist. Deshalb einen schwer zu erratenden Ordnernamen verwenden.

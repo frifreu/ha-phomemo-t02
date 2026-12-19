@@ -2,7 +2,8 @@
 #  ESPHome: Elecrow CrowPanel 5,79" (DIS08792E) als Kalenderanzeige
 #  Zeigt das Bild, das Home Assistant mit phomemo_t02.render_image erzeugt.
 #
-#  Treiber: github.com/samperk1/esphome-crowpanel-579 (Community, ESP-IDF)
+#  Variante A mit dem Treiber github.com/samperk1/esphome-crowpanel-579 (ESP-IDF)
+#  Variante B (Treiber von ESPboards): crowpanel_579_espboards.yaml
 #  Anpassen: URL des Bildes (gleicher Ordner wie in epaper_kalender.yaml)
 # ──────────────────────────────────────────────────────────────
 
@@ -89,3 +90,14 @@ display:
       it.fill(Color::BLACK);
       it.image(0, 0, id(kalender), Color::WHITE, Color::BLACK);
       id(anzeige).display();
+
+# Drehgeber drücken: Kalender sofort neu laden
+binary_sensor:
+  - platform: gpio
+    id: drehgeber_druck
+    pin:
+      number: 5
+      mode: INPUT_PULLUP
+      inverted: true
+    on_press:
+      - component.update: kalender
