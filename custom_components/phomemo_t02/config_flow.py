@@ -16,15 +16,16 @@ from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
 
 from .carddav import CardDavAuthError, CardDavError, ICloudBirthdays
-from .const import CONF_ADDRESS, CONF_TYPE, DOMAIN, SERVICE_UUID, TYPE_BIRTHDAYS
+from .const import CONF_ADDRESS, CONF_TYPE, DOMAIN, TYPE_BIRTHDAYS
 
 MANUAL = "manual"
 MAC_RE = re.compile(r"^([0-9A-F]{2}:){5}[0-9A-F]{2}$")
 
 
 def _looks_like_t02(info: BluetoothServiceInfoBleak) -> bool:
+    # Nur am Namen erkennen: die Dienstkennung ff00 nutzen auch viele fremde Geräte
     name = (info.name or "").upper()
-    return SERVICE_UUID in info.service_uuids or name.startswith(("T02", "MR.IN"))
+    return name.startswith(("T02", "MR.IN"))
 
 
 class T02ConfigFlow(ConfigFlow, domain=DOMAIN):

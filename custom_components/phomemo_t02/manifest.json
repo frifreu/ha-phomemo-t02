@@ -5,10 +5,6 @@
     {
       "local_name": "T02*",
       "connectable": true
-    },
-    {
-      "service_uuid": "0000ff00-0000-1000-8000-00805f9b34fb",
-      "connectable": true
     }
   ],
   "codeowners": [
@@ -22,7 +18,7 @@
   "integration_type": "device",
   "iot_class": "local_push",
   "requirements": [],
-  "version": "1.4.0",
+  "version": "1.4.1",
   "issue_tracker": "https://github.com/frifreu/ha-phomemo-t02/issues",
   "loggers": [
     "custom_components.phomemo_t02"
