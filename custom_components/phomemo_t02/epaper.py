@@ -45,8 +45,13 @@ def render_epaper(
     width: int = 272,
     height: int = 792,
     scale: float = 1.0,
+    upcoming: dict[str, tuple[str, list[dict]]] | None = None,
 ) -> Image.Image:
-    """Zeichnet Heute / Morgen bzw. Demnächst; was nicht passt, wird als „+n weitere“ gezählt."""
+    """Zeichnet Heute, Morgen (preview) und Demnächst (upcoming, ab übermorgen).
+
+    Was bei Heute/Morgen nicht passt, wird als „+n weitere“ gezählt; „Demnächst“ füllt
+    nur den restlichen Platz und wird einfach abgeschnitten.
+    """
     f_day = _font(round(30 * scale), True)
     f_date = _font(round(17 * scale))
     f_bar = _font(round(16 * scale), True)
@@ -70,18 +75,22 @@ def render_epaper(
     y += round(30 * scale)
 
     # Ohne Kalendernamen in Klammern: auf dem Display zählt jede Zeile
-    sections = [("Heute", _entries(day, calendars, show_location, False, tz))]
+    sections = [("Heute", _entries(day, calendars, show_location, False, tz), True)]
     if preview:
         first = day + timedelta(days=1)
         title = f"Morgen · {_short(first)}" if preview_days == 1 else "Demnächst"
-        sections.append((title, _entries(first, preview, False, False, tz, always_date=preview_days > 1)))
+        sections.append((title, _entries(first, preview, False, False, tz, always_date=preview_days > 1), True))
+    if upcoming:
+        later = day + timedelta(days=1 + preview_days)
+        sections.append(("Demnächst", _entries(later, upcoming, False, False, tz, always_date=True), False))
 
     footer = round(30 * scale)
     hidden = 0
-    for title, entries in sections:
+    for title, entries, count_hidden in sections:
         bar_h = round(24 * scale)
-        if y + bar_h + gap > height - footer:
-            hidden += len(entries)
+        min_entry = round(42 * scale)  # Balken nur, wenn noch mind. ein Termin passt
+        if y + bar_h + gap + (min_entry if entries and not count_hidden else 0) > height - footer:
+            hidden += len(entries) if count_hidden else 0
             continue
         d.rectangle((MARGIN, y, width - MARGIN, y + bar_h), fill=0)
         d.text((MARGIN + 8, y + bar_h // 2), title, font=f_bar, fill=1, anchor="lm")
@@ -103,8 +112,10 @@ def render_epaper(
                     block.append((line, f_small, round(18 * scale)))
             need = sum(h for *_, h in block)
             if y + need > height - footer:
-                hidden += 1
-                continue
+                if count_hidden:
+                    hidden += 1
+                    continue
+                break  # Demnächst: Platz ist voll
             for line, font_, h in block:
                 d.text((MARGIN, y), line, font=font_, fill=0)
                 y += h

@@ -217,6 +217,23 @@ render_image:
           min: 1
           max: 14
           mode: box
+    upcoming_days:
+      name: Demnächst (Tage)
+      description: Restlichen Platz mit Terminen ab übermorgen füllen, so viele Tage
+        voraus (0 = aus)
+      default: 0
+      selector:
+        number:
+          min: 0
+          max: 90
+          mode: box
+    upcoming_entity_id:
+      name: Demnächst-Kalender
+      description: Leer = dieselben wie bei Kalender
+      selector:
+        entity:
+          domain: calendar
+          multiple: true
     path:
       name: Datei
       description: Unter /config/www/ liegt sie im Browser unter /local/ …

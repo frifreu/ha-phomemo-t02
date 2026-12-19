@@ -62,6 +62,8 @@ RENDER_SCHEMA = vol.Schema({
     vol.Optional("show_location", default=True): cv.boolean,
     vol.Optional("preview_entity_id", default=[]): cv.entity_ids,
     vol.Optional("preview_days", default=1): vol.All(vol.Coerce(int), vol.Range(min=1, max=14)),
+    vol.Optional("upcoming_entity_id", default=[]): cv.entity_ids,
+    vol.Optional("upcoming_days", default=0): vol.All(vol.Coerce(int), vol.Range(min=0, max=90)),
     vol.Optional("width", default=272): vol.All(vol.Coerce(int), vol.Range(min=100, max=2000)),
     vol.Optional("height", default=792): vol.All(vol.Coerce(int), vol.Range(min=100, max=2000)),
     vol.Optional("font_scale", default=1.0): vol.All(vol.Coerce(float), vol.Range(min=0.5, max=3)),
@@ -190,13 +192,19 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         preview_days: int = call.data["preview_days"]
         calendars = await fetch(call.data[ATTR_ENTITY_ID], day, 1)
         preview = await fetch(call.data.get("preview_entity_id", []), day + timedelta(days=1), preview_days)
+        upcoming = {}
+        if call.data["upcoming_days"]:
+            upcoming = await fetch(
+                call.data.get("upcoming_entity_id") or call.data[ATTR_ENTITY_ID],
+                day + timedelta(days=1 + preview_days), call.data["upcoming_days"],
+            )
 
         def _render_and_save() -> None:
             img = epaper.render_epaper(
                 day, calendars, preview, tz=dt_util.get_default_time_zone(),
                 preview_days=preview_days, show_location=call.data["show_location"],
                 updated=now, width=call.data["width"], height=call.data["height"],
-                scale=call.data["font_scale"],
+                scale=call.data["font_scale"], upcoming=upcoming,
             )
             if call.data["rotate"]:
                 img = img.rotate(-call.data["rotate"], expand=True)

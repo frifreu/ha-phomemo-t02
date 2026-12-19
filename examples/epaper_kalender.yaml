@@ -23,6 +23,7 @@ automation:
       - action: phomemo_t02.render_image
         data:
           path: /config/www/epaper-7f3k9q/kalender.png   # <- eigenen Zufallsnamen verwenden
+          rotate: 90          # Hochformat auf dem CrowPanel (ESPboards-Treiber); kopfüber: 270
           entity_id:
             - calendar.mein_kalender
             - calendar.abfall
@@ -31,6 +32,12 @@ automation:
             - calendar.abfall
             - calendar.geburtstage
           preview_days: 1
+          # Restlichen Platz mit den nächsten Terminen ab übermorgen füllen
+          upcoming_days: 30
+          upcoming_entity_id:
+            - calendar.mein_kalender
+            - calendar.abfall
+            - calendar.geburtstage
       # Display sofort nachladen lassen (Aktion aus der ESPHome-Konfiguration)
       - action: esphome.crowpanel_579_kalender_laden
         continue_on_error: true

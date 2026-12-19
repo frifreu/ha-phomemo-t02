@@ -207,7 +207,13 @@ Protokoll geschrieben.
 Die Aktion `phomemo_t02.render_image` zeichnet die Termine als Schwarz-Weiß-Bild und speichert es als
 PNG, standardmäßig hochkant in 272 × 792 Pixeln für das **Elecrow CrowPanel 5,79"** (Kopf mit Wochentag,
 schwarze Balken für „Heute“ und „Morgen“ bzw. „Demnächst“, Geburtstage fett, „+n weitere“, wenn es nicht
-passt). Andere Displays: `width`, `height`, `font_scale` und `rotate` anpassen.
+passt). Mit `upcoming_days` (z. B. 30) füllt ein Abschnitt „Demnächst“ den restlichen Platz mit den
+nächsten Terminen ab übermorgen, jeweils mit Datum (`upcoming_entity_id`, sonst dieselben Kalender wie
+`entity_id`). Andere Displays: `width`, `height`, `font_scale` und `rotate` anpassen.
+
+> **CrowPanel mit dem ESPboards-Treiber:** Dessen `rotation:` dreht doppelt, gezeichnete Punkte landen
+> außerhalb des Displays (nur `fill` wirkt). Deshalb im Panel **keine** `rotation` setzen und das Bild
+> in Home Assistant mit `rotate: 90` (bzw. 270) drehen lassen. Die Vorlage ist entsprechend eingestellt.
 
 - **Home Assistant:** `examples/epaper_kalender.yaml` zeichnet das Bild alle 15 Minuten neu und sagt dem
   Display Bescheid.

@@ -84,14 +84,16 @@ display:
     dc_pin: 46
     reset_pin: 47
     busy_pin: 48
-    invert_colors: true               # laut Treiber beim 5,79" nötig
-    rotation: 90                      # Hochformat; steht es auf dem Kopf: 270
+    invert_colors: false
+    # KEINE rotation setzen: der Treiber dreht doppelt und verwirft dann alle Punkte.
+    # Hochformat stattdessen in Home Assistant: render_image mit rotate: 90 (bzw. 270).
     full_update_every: 4              # 3x Teil-, 1x Vollaktualisierung (gegen Schatten)
     update_interval: never
     lambda: |-
-      // Erscheint das Bild invertiert, COLOR_ON und COLOR_OFF tauschen.
+      // Bild 792x272 (in HA mit rotate: 90 erzeugt). Erscheint es invertiert,
+      // die beiden Farben in it.image() tauschen.
       it.fill(COLOR_OFF);
-      it.image(0, 0, id(kalender), COLOR_ON, COLOR_OFF);
+      it.image(0, 0, id(kalender), COLOR_OFF, COLOR_ON);
 
 # Drehgeber drücken: Kalender sofort neu laden (mit voller Aktualisierung)
 binary_sensor:
