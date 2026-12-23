@@ -194,9 +194,10 @@ update_status:
       selector:
         text: {}
 render_image:
-  name: Kalender als Bild speichern
-  description: Zeichnet die Termine als Schwarz-Weiß-Bild (z. B. für ein E-Paper-Display)
-    und speichert es als PNG.
+  name: Kalender als Bild speichern (veraltet)
+  description: 'Veraltet: bitte die Integration „E-Paper-Kalender“ (github.com/frifreu/ha-epaper-kalender)
+    mit epaper_kalender.render_image verwenden. Zeichnet die Termine als Schwarz-Weiß-Bild
+    (z. B. für ein E-Paper-Display) und speichert es als PNG.'
   fields:
     entity_id:
       name: Kalender

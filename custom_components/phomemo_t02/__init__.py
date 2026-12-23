@@ -184,6 +184,11 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
     async def render_image(call: ServiceCall) -> None:
         """Kalenderseite als PNG speichern (für E-Paper-Anzeigen)."""
+        _LOGGER.warning(
+            "phomemo_t02.render_image ist veraltet und wird entfernt. Bitte die Integration "
+            "E-Paper-Kalender (github.com/frifreu/ha-epaper-kalender) installieren und "
+            "epaper_kalender.render_image verwenden – die Felder sind gleich."
+        )
         path = call.data["path"]
         if not hass.config.is_allowed_path(path):
             raise ServiceValidationError(f"Pfad {path} ist nicht freigegeben (allowlist_external_dirs)")

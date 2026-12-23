@@ -16,7 +16,6 @@ ohne App und ohne Cloud.
 - **Text drucken:** mit Überschrift (`# …`), Fettdruck (`**…**`) und Linien (`---`)
 - **Bild drucken:** PNG/JPG, automatisch auf Druckbreite gerastert
 - **Geburtstage aus iCloud-Kontakten** als eigener Kalender, auch mit Vorschau auf die nächsten Tage
-- **Kalender als Bild** für E-Paper-Displays (z. B. Elecrow CrowPanel 5,79")
 - **Sensoren:** Akku in %, „Papier fehlt“, „Deckel offen“, „Druckkopf überhitzt“, Firmware und Seriennummer in den Geräteinfos
 - **Einrichtung per Klick:** Der Drucker wird automatisch per Bluetooth gefunden
 
@@ -204,29 +203,11 @@ Protokoll geschrieben.
 
 ### Kalender auf einem E-Paper-Display (optional)
 
-Die Aktion `phomemo_t02.render_image` zeichnet die Termine als Schwarz-Weiß-Bild und speichert es als
-PNG, standardmäßig hochkant in 272 × 792 Pixeln für das **Elecrow CrowPanel 5,79"** (Kopf mit Wochentag,
-schwarze Balken für „Heute“ und „Morgen“ bzw. „Demnächst“, Geburtstage fett, „+n weitere“, wenn es nicht
-passt). Mit `upcoming_days` (z. B. 30) füllt ein Abschnitt „Demnächst“ den restlichen Platz mit den
-nächsten Terminen ab übermorgen, jeweils mit Datum (`upcoming_entity_id`, sonst dieselben Kalender wie
-`entity_id`). Andere Displays: `width`, `height`, `font_scale` und `rotate` anpassen.
-
-> **CrowPanel mit dem ESPboards-Treiber:** Dessen `rotation:` dreht doppelt, gezeichnete Punkte landen
-> außerhalb des Displays (nur `fill` wirkt). Deshalb im Panel **keine** `rotation` setzen und das Bild
-> in Home Assistant mit `rotate: 90` (bzw. 270) drehen lassen. Die Vorlage ist entsprechend eingestellt.
-
-- **Home Assistant:** `examples/epaper_kalender.yaml` zeichnet das Bild alle 15 Minuten neu und sagt dem
-  Display Bescheid.
-- **Display:** zwei ESPHome-Konfigurationen für das CrowPanel, je nach Treiber. Beide laden das Bild,
-  zeigen es an und laden es auf Druck des Drehgebers sofort neu:
-  - `examples/crowpanel_579_espboards.yaml` mit dem Treiber von
-    [ESPboards](https://github.com/ESPboards/esphome-lvgl-crowpanel-epaper-5.79-4.2) (empfohlen,
-    u. a. im Projekt [pixelEDI/elecrow_epaper_5_79](https://github.com/pixelEDI/elecrow_epaper_5_79) im Einsatz)
-  - `examples/crowpanel_579.yaml` mit dem Community-Treiber
-    [samperk1/esphome-crowpanel-579](https://github.com/samperk1/esphome-crowpanel-579)
-
-Dateien unter `/config/www/` sind über `/local/…` **ohne Anmeldung** abrufbar, auch von außen, wenn Home
-Assistant aus dem Internet erreichbar ist. Deshalb einen schwer zu erratenden Ordnernamen verwenden.
+Die Bildfunktion für E-Paper-Displays (z. B. Elecrow CrowPanel 5,79") ist jetzt eine eigene Integration:
+**[E-Paper-Kalender](https://github.com/frifreu/ha-epaper-kalender)**. Die Aktion
+`phomemo_t02.render_image` funktioniert vorerst weiter, meldet aber eine Warnung im Protokoll und wird in
+einer späteren Version entfernt. Zum Umstieg nur den Namen der Aktion ändern:
+`epaper_kalender.render_image`. Der Geburtstagskalender von hier lässt sich dort genauso verwenden.
 
 ### Warnungen (optional)
 
